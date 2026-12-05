@@ -59,6 +59,8 @@ class HiveTransactionController {
   void initTransactionProcess() {}
 
   void dispose() {
+    // a request still held for the connection is never sent once this screen is gone
+    socketProvider.cancelWaiting(this);
     resetListeners();
   }
 }

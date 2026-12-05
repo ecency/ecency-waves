@@ -6,7 +6,8 @@ class PostCounts {
   /// votes added here as well. A Waves feed item comes without voters, only `net_votes`: the count starts there.
   static int votes({required bool votersKnown, required int? netVotes, required int shown}) {
     if (votersKnown || netVotes == null) return shown;
-    return (netVotes < 0 ? 0 : netVotes) + shown;
+    final int total = netVotes + shown;
+    return total < 0 ? 0 : total;
   }
 
   /// A Waves feed item has no category: the link leaves the segment out.

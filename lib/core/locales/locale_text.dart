@@ -101,6 +101,7 @@ class LocaleText {
   static String get selectTipAmount => "select_tip_amount".tr();
   static String get selectToken => "select_token".tr();
   static String get somethingWentWrong => "something_went_wrong".tr();
+  static String get bridgeNoAnswer => "bridge_no_answer".tr();
   static String get loginWithPostingKey => "login_with_posting_key".tr();
   static String get loginWithEcency => "login_with_ecency".tr();
   static String get loginWithSigner => "login_with_signer".tr();

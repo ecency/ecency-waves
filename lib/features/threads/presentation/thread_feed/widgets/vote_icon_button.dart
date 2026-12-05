@@ -43,6 +43,17 @@ class _VoteIconButtonState extends State<VoteIconButton> {
     super.initState();
   }
 
+  /// A new item for this button (the feed reloaded): its voters replace the ones added here, which a reloaded
+  /// net_votes already counts.
+  @override
+  void didUpdateWidget(covariant VoteIconButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.item, widget.item)) {
+      items = widget.item.activeVotes ?? [];
+      isVoted = isVotedByUser(context, context.read<UserController>());
+    }
+  }
+
   @override
   void didChangeDependencies() {
     theme = Theme.of(context);

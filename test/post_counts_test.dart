@@ -17,6 +17,10 @@ void main() {
       expect(PostCounts.votes(votersKnown: false, netVotes: 7, shown: 1), 8);
     });
 
+    test('the total is clamped, not the baseline: -1 and an upvote added here is 0', () {
+      expect(PostCounts.votes(votersKnown: false, netVotes: -1, shown: 1), 0);
+    });
+
     test('neither known: the votes added here', () {
       expect(PostCounts.votes(votersKnown: false, netVotes: null, shown: 1), 1);
     });

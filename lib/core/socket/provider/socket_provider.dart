@@ -35,7 +35,7 @@ class SocketProvider {
   /// The server said connected on the current socket: a send goes out at once. Until then sends wait in [_waiting]
   /// (a closed socket drops them without a word, and the user's request would spin until they gave up).
   bool _connected = false;
-  final List<String> _waiting = [];
+  final List<({String json, Object? owner})> _waiting = [];
 
   void _initializeSocket() {
     final String server = _normalizeServerUrl(_servers[_serverIndex % _servers.length]);
@@ -57,8 +57,8 @@ class SocketProvider {
           case "connected":
             _failures = 0;
             _connected = true;
-            for (final String waiting in _waiting) {
-              _socket.sink.add(waiting);
+            for (final waiting in _waiting) {
+              _socket.sink.add(waiting.json);
             }
             _waiting.clear();
             timeOutValue = map['timeout'] as int? ?? 30;
@@ -133,12 +133,16 @@ class SocketProvider {
 
   /// Sends now when connected; otherwise once the server says connected, and a reconnect still waiting out its
   /// backoff starts at once (the user is waiting for this request).
-  void sendDataToSocket(String jsonString) {
+  /// The screen [owner] closed: its requests still held are never sent (the next screen would take their answer).
+  void cancelWaiting(Object owner) => _waiting.removeWhere((waiting) => identical(waiting.owner, owner));
+
+  /// [owner]: the screen sending, so its held requests go when it closes ([cancelWaiting]).
+  void sendDataToSocket(String jsonString, {Object? owner}) {
     if (_connected) {
       _socket.sink.add(jsonString);
       return;
     }
-    _waiting.add(jsonString);
+    _waiting.add((json: jsonString, owner: owner));
     if (_retry?.isActive ?? false) {
       _retry!.cancel();
       try {

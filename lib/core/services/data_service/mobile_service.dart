@@ -10,10 +10,11 @@ const platform = MethodChannel(channel);
 /// start, a CDN down); without a limit the action's spinner stayed forever.
 const Duration bridgeAnswerLimit = Duration(seconds: 60);
 
-/// The signing page did not answer within [bridgeAnswerLimit].
+/// The signing page did not answer within [bridgeAnswerLimit]. The outcome is unknown: the page may still send it,
+/// so the user is told to check before trying again rather than that it failed.
 class BridgeTimeoutException implements Exception {
   @override
-  String toString() => LocaleText.somethingWentWrong;
+  String toString() => LocaleText.bridgeNoAnswer;
 }
 
 /// [method] on the signing page, failing with [BridgeTimeoutException] after [bridgeAnswerLimit]. Not for a

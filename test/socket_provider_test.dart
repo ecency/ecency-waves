@@ -148,4 +148,26 @@ void main() {
       expect(events.where((t) => t == SocketType.unreachable), hasLength(1));
     });
   });
+
+  test('a held request whose screen closed is never sent to the next screen\'s connection', () {
+    fakeAsync((time) {
+      int tries = 0;
+      final OpenChannel server = OpenChannel();
+      bool failNext = true;
+      final SocketProvider socket = SocketProvider(
+        servers: const ['wss://one.example'],
+        connect: (_) {
+          tries++;
+          return tries <= 5 || failNext ? FailingChannel() : server;
+        },
+      );
+      time.elapse(const Duration(seconds: 31));
+      final Object firstScreen = Object();
+      failNext = false;
+      socket.sendDataToSocket('{"cmd":"sign_req","from":"closed screen"}', owner: firstScreen);
+      socket.cancelWaiting(firstScreen);
+      time.elapse(const Duration(seconds: 1));
+      expect(server.sent, isEmpty);
+    });
+  });
 }

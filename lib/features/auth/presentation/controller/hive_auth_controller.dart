@@ -71,7 +71,7 @@ class HiveAuthController extends HiveTransactionController {
       SocketAuthRequestModel socketAuthRequest = SocketAuthRequestModel(
           accountName: accountName,
           encryptedData: redirectionResponse.data!.encryptedData);
-      socketProvider.sendDataToSocket(socketAuthRequest.toJsonString());
+      socketProvider.sendDataToSocket(socketAuthRequest.toJsonString(), owner: this);
       authKey = redirectionResponse.data!.authKey;
     } else {
       onServerFailure();
