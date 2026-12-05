@@ -32,6 +32,11 @@ class ProgressDialog {
   void dismiss() {
     if (!_open || !_navigator.mounted) return;
     _open = false;
-    _navigator.removeRoute(_route);
+    // on top: closed with its fade, as before; under another screen: taken out without touching that screen
+    if (_route.isCurrent) {
+      _navigator.pop();
+    } else {
+      _navigator.removeRoute(_route);
+    }
   }
 }
