@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:waves/core/utilities/progress_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -213,17 +214,7 @@ class _NotificationsViewState extends State<NotificationsView> {
 
     _isNavigating = true;
 
-    BuildContext? dialogContext;
-    if (mounted) {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) {
-          dialogContext = ctx;
-          return const Center(child: CircularProgressIndicator());
-        },
-      );
-    }
+    final ProgressDialog? progress = mounted ? ProgressDialog.show(context) : null;
 
     try {
       final repository = getIt<ThreadRepository>();
@@ -231,10 +222,7 @@ class _NotificationsViewState extends State<NotificationsView> {
       final response =
           await repository.getcomments(targetAuthor, targetPermlink, observer);
 
-      if (dialogContext != null) {
-        _dismissProgressDialog(dialogContext);
-        dialogContext = null;
-      }
+      progress?.dismiss();
 
       if (!mounted) return;
 
@@ -254,18 +242,12 @@ class _NotificationsViewState extends State<NotificationsView> {
         _showError(response.errorMessage);
       }
     } catch (e) {
-      if (dialogContext != null) {
-        _dismissProgressDialog(dialogContext);
-        dialogContext = null;
-      }
+      progress?.dismiss();
       if (mounted) {
         _showError(e.toString());
       }
     } finally {
-      if (dialogContext != null) {
-        _dismissProgressDialog(dialogContext);
-        dialogContext = null;
-      }
+      progress?.dismiss();
       _isNavigating = false;
     }
   }
@@ -294,15 +276,6 @@ class _NotificationsViewState extends State<NotificationsView> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(text)),
     );
-  }
-
-  void _dismissProgressDialog(BuildContext? context) {
-    final dialogContext = context;
-    if (dialogContext == null) {
-      return;
-    }
-
-    Navigator.of(dialogContext).pop();
   }
 }
 
