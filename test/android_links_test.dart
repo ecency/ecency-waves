@@ -17,4 +17,11 @@ void main() {
       isTrue,
     );
   });
+
+  test('Flutter deep linking is off: links go to app_links only, never to the router (it has no route for them)', () {
+    final String manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(manifest, matches(RegExp(r'android:name="flutter_deeplinking_enabled"\s*android:value="false"')));
+    final String plist = File('ios/Runner/Info.plist').readAsStringSync();
+    expect(plist, matches(RegExp(r'<key>FlutterDeepLinkingEnabled</key>\s*<false/>')));
+  });
 }
