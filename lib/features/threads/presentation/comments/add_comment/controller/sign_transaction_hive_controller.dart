@@ -152,6 +152,7 @@ class SignTransactionHiveController extends HiveTransactionController {
             accountName: authData.accountName,
             token: authData.auth.token,
             data: response.data!);
+        if (disposed) return;
         socketProvider.sendDataToSocket(socketSignRequest.toJsonString(), owner: this);
       } else {
         onServerFailure(

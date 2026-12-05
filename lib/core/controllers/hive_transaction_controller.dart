@@ -58,7 +58,11 @@ class HiveTransactionController {
 
   void initTransactionProcess() {}
 
+  /// The screen is gone: a send that was still waiting on an await does not go out.
+  bool disposed = false;
+
   void dispose() {
+    disposed = true;
     // a request still held for the connection is never sent once this screen is gone
     socketProvider.cancelWaiting(this);
     resetListeners();

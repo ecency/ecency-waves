@@ -162,12 +162,13 @@ void main() {
         },
       );
       time.elapse(const Duration(seconds: 31));
-      final Object firstScreen = Object();
+      final Object closedScreen = Object(), openScreen = Object();
       failNext = false;
-      socket.sendDataToSocket('{"cmd":"sign_req","from":"closed screen"}', owner: firstScreen);
-      socket.cancelWaiting(firstScreen);
+      socket.sendDataToSocket('{"from":"closed screen"}', owner: closedScreen);
+      socket.sendDataToSocket('{"from":"open screen"}', owner: openScreen);
+      socket.cancelWaiting(closedScreen);
       time.elapse(const Duration(seconds: 1));
-      expect(server.sent, isEmpty);
+      expect(server.sent, ['{"from":"open screen"}'], reason: 'only the closed screen\'s request goes');
     });
   });
 }

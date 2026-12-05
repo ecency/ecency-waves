@@ -34,4 +34,12 @@ void main() {
     expect(find.text('8'), findsOneWidget);
     expect(find.text('9'), findsNothing);
   });
+
+  testWidgets('a reload that does not count this vote yet keeps it', (tester) async {
+    await tester.pumpWidget(host(wave(netVotes: 7, votes: const [ActiveVoteModel(voter: 'me', percent: 10000)])));
+    expect(find.text('8'), findsOneWidget);
+    // the Waves feed has not seen the vote yet
+    await tester.pumpWidget(host(wave(netVotes: 7)));
+    expect(find.text('8'), findsOneWidget);
+  });
 }

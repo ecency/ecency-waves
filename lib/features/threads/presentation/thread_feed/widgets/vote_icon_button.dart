@@ -43,15 +43,21 @@ class _VoteIconButtonState extends State<VoteIconButton> {
     super.initState();
   }
 
-  /// A new item for this button (the feed reloaded): its voters replace the ones added here, which a reloaded
-  /// net_votes already counts.
+  /// A new item for this button (the feed reloaded): its voters replace the list here. A Waves item comes without
+  /// voters: a vote added here stays until the reloaded net_votes has grown to count it.
   @override
   void didUpdateWidget(covariant VoteIconButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.item, widget.item)) {
-      items = widget.item.activeVotes ?? [];
-      isVoted = isVotedByUser(context, context.read<UserController>());
-    }
+    if (identical(oldWidget.item, widget.item)) return;
+    final List<ActiveVoteModel> fresh = widget.item.activeVotes ?? [];
+    final bool counted = widget.item.votersKnown ||
+        (widget.item.netVotes ?? 0) > (oldWidget.item.netVotes ?? 0);
+    final List<ActiveVoteModel> keep = counted
+        ? const []
+        : items.where((local) => fresh.every((v) => v.voter != local.voter)).toList();
+    items = [...fresh, ...keep];
+    isVoted = isVotedByUser(context, context.read<UserController>()) ||
+        items.any((v) => v.voter == context.read<UserController>().userName);
   }
 
   @override
