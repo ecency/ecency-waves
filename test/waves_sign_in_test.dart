@@ -374,6 +374,7 @@ void main() {
       expect(saved, ['alice']);
       expect(outcomes, hasLength(1));
       expect(outcomes.single, isA<SignInSucceeded>());
+      expect(handler.notice.value, same(outcomes.single), reason: 'the root toast is told too');
     });
 
     test('a deleted account is not signed in', () async {
@@ -396,6 +397,7 @@ void main() {
       }));
       await pumpEventQueue();
       expect((outcomes.single as SignInFailed).reason, SignInFailure.accountDeleted);
+      expect((outcomes.single as SignInFailed).source, SignInSource.ecency, reason: 'the screen that asked closes');
     });
   });
 
