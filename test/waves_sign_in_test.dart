@@ -23,6 +23,16 @@ class MemoryStore implements PendingSignInStore {
   Future<void> write(PendingSignIn pending) async => value = pending;
 }
 
+/// As the device's secure storage: a read takes a moment (a platform call), so two answers can overlap.
+class SlowStore extends MemoryStore {
+  @override
+  Future<PendingSignIn?> read() async {
+    final PendingSignIn? read = value;
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    return read;
+  }
+}
+
 /// A HiveSigner-format code (base64url JSON) carrying [challenge], as HiveSigner and the Ecency app sign it.
 String codeFor(String? challenge, {String author = 'alice', String type = 'code'}) {
   final Map<String, dynamic> signed = {
@@ -293,6 +303,7 @@ void main() {
 
   group('the app-wide link handler', () {
     test('the same answer delivered twice is exchanged once and reported once', () async {
+      store = SlowStore();
       final StreamController<Uri> links = StreamController<Uri>();
       final List<String> saved = [];
       final SignInLinks handler = SignInLinks(
@@ -317,7 +328,7 @@ void main() {
       links
         ..add(answer)
         ..add(answer);
-      await pumpEventQueue();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(sent, hasLength(1));
       expect(saved, ['alice']);
       expect(outcomes, hasLength(1));
