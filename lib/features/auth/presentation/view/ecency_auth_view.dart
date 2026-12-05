@@ -3,16 +3,16 @@ import 'dart:io';
 
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:gap/gap.dart';
 import 'package:provider/provider.dart';
-import 'package:app_links/app_links.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:waves/core/common/extensions/ui.dart';
 import 'package:waves/core/locales/locale_text.dart';
 import 'package:waves/core/utilities/constants/ui_constants.dart';
 import 'package:waves/core/utilities/enum.dart';
-import 'package:waves/features/auth/presentation/controller/ecency_auth_controller.dart';
+import 'package:waves/core/dependency_injection/dependency_injection.dart';
+import 'package:waves/features/auth/pkce/sign_in_links.dart';
+import 'package:waves/features/auth/pkce/waves_sign_in.dart';
 import 'package:waves/features/auth/presentation/widgets/auth_button.dart';
 import 'package:waves/features/auth/presentation/widgets/auth_textfield.dart';
 import 'package:waves/features/user/view/user_controller.dart';
@@ -25,8 +25,6 @@ class EcencyAuthView extends StatefulWidget {
 }
 
 class _EcencyAuthViewState extends State<EcencyAuthView> {
-  static const String _callbackScheme = 'waves';
-  static const String _callbackHost = 'ecency-login';
   static const String _androidEcencyPackage = 'app.esteem.mobile.android';
   static final Uri _iosEcencyStoreUri =
       Uri.parse('https://apps.apple.com/app/ecency/id1450268965');
@@ -34,114 +32,35 @@ class _EcencyAuthViewState extends State<EcencyAuthView> {
       'https://play.google.com/store/apps/details?id=$_androidEcencyPackage');
 
   final TextEditingController _usernameController = TextEditingController();
-  final EcencyAuthController _controller = EcencyAuthController();
-  final Set<String> _handledCallbacks = <String>{};
+  final SignInLinks _signIn = getIt<SignInLinks>();
 
-  final AppLinks _appLinks = AppLinks();
+  StreamSubscription<SignInOutcome>? _outcomes;
 
-  StreamSubscription<Uri?>? _linkSubscription;
-  String? _pendingRequestId;
-  String? _pendingUsername;
+  /// The request this screen sent: it closes only on that one's answer.
+  String? _requestId;
 
   @override
   void initState() {
     super.initState();
-    _initAppLinks();
+    // the answer arrives on the verified callback and is taken app wide (SignInLinks)
+    _outcomes = _signIn.outcomes.listen(_onOutcome);
   }
 
   @override
   void dispose() {
-    _linkSubscription?.cancel();
+    _outcomes?.cancel();
     _usernameController.dispose();
     super.dispose();
   }
 
-  Future<void> _initAppLinks() async {
-    await _handleInitialUri();
-
-    _linkSubscription = _appLinks.uriLinkStream.listen(
-      (Uri? uri) async {
-        if (uri != null) {
-          await _handleUri(uri);
-        }
-      },
-      onError: (_) {},
-      cancelOnError: false,
-    );
-  }
-
-  Future<void> _handleInitialUri() async {
-    try {
-      final Uri? initialUri = await _appLinks.getInitialLink();
-      if (initialUri != null) {
-        await _handleUri(initialUri);
-      }
-    } on PlatformException {
-      // Ignore – app_links throws when no initial URI is available.
-    } on FormatException catch (error) {
-      debugPrint('Invalid initial URI from Ecency login: $error');
+  /// The toast comes from SignInNotices; this screen closes once its own request signed the account in.
+  void _onOutcome(SignInOutcome outcome) {
+    if (!mounted) return;
+    if (outcome is SignInSucceeded && _requestId != null && outcome.requestId == _requestId) {
+      final NavigatorState navigator = Navigator.of(context);
+      if (navigator.canPop()) navigator.pop();
+      if (navigator.canPop()) navigator.pop();
     }
-  }
-
-  Future<void> _handleUri(Uri uri) async {
-    if (uri.scheme.toLowerCase() != _callbackScheme ||
-        uri.host.toLowerCase() != _callbackHost) {
-      return;
-    }
-
-    final String callbackIdentifier =
-        uri.queryParameters['request_id'] ?? uri.toString();
-    if (_handledCallbacks.contains(callbackIdentifier)) {
-      return;
-    }
-    _handledCallbacks.add(callbackIdentifier);
-
-    if (_pendingRequestId != null &&
-        uri.queryParameters['request_id'] != null &&
-        uri.queryParameters['request_id'] != _pendingRequestId) {
-      return;
-    }
-
-    final String status = uri.queryParameters['status']?.toLowerCase() ?? '';
-    final String? callbackUsername = uri.queryParameters['username'];
-    final String username =
-        (callbackUsername ?? _pendingUsername ?? '').trim().toLowerCase();
-
-    if (status == 'success') {
-      final String? postingKey = uri.queryParameters['posting_key'];
-      if (postingKey == null || postingKey.isEmpty || username.isEmpty) {
-        _showSnackBar(LocaleText.ecencyLoginFailed);
-      } else {
-        await _controller.completeLogin(
-          username,
-          postingKey: postingKey,
-          showToast: (message) => _showSnackBar(message),
-          showLoader: () {
-            if (mounted) {
-              context.showLoader();
-            }
-          },
-          hideLoader: () {
-            if (mounted) {
-              context.hideLoader();
-            }
-          },
-          onSuccess: () {
-            if (!mounted) return;
-            Navigator.pop(context);
-            Navigator.pop(context);
-          },
-        );
-      }
-    } else {
-      final String message = uri.queryParameters['message'] ??
-          uri.queryParameters['error'] ??
-          LocaleText.ecencyLoginFailed;
-      _showSnackBar(message);
-    }
-
-    _pendingRequestId = null;
-    _pendingUsername = null;
   }
 
   @override
@@ -188,27 +107,17 @@ class _EcencyAuthViewState extends State<EcencyAuthView> {
     }
 
     FocusScope.of(context).unfocus();
-    final String requestId = DateTime.now().millisecondsSinceEpoch.toString();
-    final Uri callbackUri = Uri(
-      scheme: _callbackScheme,
-      host: _callbackHost,
-    );
-
-    final Uri ecencyUri = Uri(
-      scheme: 'ecency',
-      host: 'login',
-      queryParameters: <String, String>{
-        'username': normalized,
-        'callback': callbackUri.toString(),
-        'request_id': requestId,
-      },
-    );
-
-    final bool launched = await _launchEcencyUri(ecencyUri);
-    if (launched) {
-      _pendingRequestId = requestId;
-      _pendingUsername = normalized;
+    // a PKCE code request (#143): Ecency answers on the verified https callback, never with a key
+    final Uri ecencyUri;
+    try {
+      ecencyUri = await _signIn.flow.start(SignInSource.ecency, username: normalized);
+    } catch (_) {
+      // the request could not be kept (secure storage): nothing is sent
+      _showSnackBar(LocaleText.signInFailed);
+      return;
     }
+    _requestId = WavesSignIn.requestIdOf(ecencyUri);
+    await _launchEcencyUri(ecencyUri);
   }
 
   Future<bool> _launchEcencyUri(Uri uri) async {

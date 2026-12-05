@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import 'package:waves/core/locales/app_locales.dart';
 import 'package:waves/core/providers/global_providers.dart';
 import 'package:waves/core/routes/app_router.dart';
+import 'package:waves/features/auth/pkce/sign_in_links.dart';
 import 'package:waves/core/services/user_local_service.dart';
 import 'package:waves/core/utilities/responsive/responsive_layout.dart';
 import 'package:waves/core/utilities/theme/theme_mode.dart';
@@ -22,6 +23,8 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await get_it.init();
   await GetStorage.init();
+  // sign-in answers (#143) are taken for the whole app, also the one that started it
+  await get_it.getIt<SignInLinks>().start();
   await EasyLocalization.ensureInitialized();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
@@ -59,6 +62,8 @@ void main() async {
       path: 'assets/translations',
       supportedLocales: AppLocales.supportedLocales,
       fallbackLocale: AppLocales.fallbackLocale,
+      // a message Crowdin has not translated yet shows in English, never as its key
+      useFallbackTranslations: true,
       child: const MyApp()))),
   );
 }
@@ -139,7 +144,10 @@ class MyApp extends StatelessWidget {
                 ),
                 child: ResponsiveLayout(
                   data: responsiveData,
-                  child: child ?? const SizedBox.shrink(),
+                  child: SignInNotices(
+                    notice: get_it.getIt<SignInLinks>().notice,
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               );
             },

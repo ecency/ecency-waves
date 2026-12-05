@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gap/gap.dart';
@@ -10,7 +9,9 @@ import 'package:waves/core/locales/locale_text.dart';
 import 'package:waves/core/utilities/act.dart';
 import 'package:waves/core/utilities/constants/ui_constants.dart';
 import 'package:waves/core/routes/routes.dart';
-import 'package:waves/features/auth/presentation/controller/hive_signer_controller.dart';
+import 'package:waves/core/dependency_injection/dependency_injection.dart';
+import 'package:waves/features/auth/pkce/sign_in_links.dart';
+import 'package:waves/features/auth/pkce/waves_sign_in.dart';
 
 class HiveSignerAuthView extends StatefulWidget {
   const HiveSignerAuthView({super.key});
@@ -20,33 +21,21 @@ class HiveSignerAuthView extends StatefulWidget {
 }
 
 class _HiveSignerAuthViewState extends State<HiveSignerAuthView> {
-  static const String _callbackScheme = 'waves';
-  static const String _callbackHost = 'hivesigner-auth';
+  final SignInLinks _signIn = getIt<SignInLinks>();
 
-  static final Uri _authorizeUri = Uri.https(
-    'hivesigner.com',
-    '/oauth2/authorize',
-    <String, String>{
-      'client_id': 'ecency.app',
-      'redirect_uri': '$_callbackScheme://$_callbackHost',
-      'response_type': 'token',
-      'scope': 'vote,comment,transfer',
-    },
-  );
+  StreamSubscription<SignInOutcome>? _outcomes;
 
-  final HiveSignerController controller = HiveSignerController();
-  final AppLinks _appLinks = AppLinks();
-
-  StreamSubscription<Uri?>? _linkSubscription;
+  /// The request this screen sent: it closes only on that one's answer.
+  String? _requestId;
   bool _hasAttemptedLaunch = false;
   bool _isLaunching = false;
   bool _launchFailed = false;
-  bool _hasHandledCallback = false;
 
   @override
   void initState() {
     super.initState();
-    _initAppLinks();
+    // HiveSigner answers with a PKCE code (#143), taken app wide (SignInLinks)
+    _outcomes = _signIn.outcomes.listen(_onOutcome);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _openHiveSigner();
     });
@@ -54,74 +43,40 @@ class _HiveSignerAuthViewState extends State<HiveSignerAuthView> {
 
   @override
   void dispose() {
-    _linkSubscription?.cancel();
+    _outcomes?.cancel();
     closeInAppWebView();
     super.dispose();
   }
 
-  Future<void> _initAppLinks() async {
-    await _handleInitialUri();
-    _linkSubscription = _appLinks.uriLinkStream.listen(
-      (Uri? uri) {
-        if (uri != null) {
-          _handleUri(uri);
-        }
-      },
-      onError: (_) {},
-      cancelOnError: false,
-    );
-  }
-
-  Future<void> _handleInitialUri() async {
-    try {
-      final Uri? initial = await _appLinks.getInitialLink();
-      if (initial != null) {
-        await _handleUri(initial);
-      }
-    } catch (_) {
-      // No-op: we only care about valid callback URIs.
-    }
-  }
-
-  Future<void> _handleUri(Uri uri) async {
-    if (uri.scheme.toLowerCase() != _callbackScheme ||
-        uri.host.toLowerCase() != _callbackHost ||
-        _hasHandledCallback) {
+  /// The toast comes from SignInNotices; this screen closes on the answer to its own request.
+  Future<void> _onOutcome(SignInOutcome outcome) async {
+    final String? requestId = outcome is SignInSucceeded
+        ? outcome.requestId
+        : outcome is SignInFailed
+            ? outcome.requestId
+            : null;
+    if (_requestId == null || requestId != _requestId) return;
+    await closeInAppWebView();
+    if (!mounted) return;
+    final NavigatorState navigator = Navigator.of(context);
+    if (outcome is! SignInSucceeded) {
+      if (navigator.canPop()) navigator.pop();
       return;
     }
-
-    _hasHandledCallback = true;
-    await closeInAppWebView();
-
-    controller.onLogin(
-      uri.toString(),
-      onSuccess: (accountName) {
-        if (!mounted) return;
-        context.showSnackBar(LocaleText.successfullLoginMessage(accountName));
-
-        final NavigatorState navigator = Navigator.of(context);
-        final GoRouter router = GoRouter.of(context);
-
-        if (navigator.canPop()) {
-          navigator.pop();
-          if (navigator.canPop()) {
-            navigator.pop();
-          }
-        } else {
-          router.goNamed(Routes.initialView);
-        }
-      },
-      onFailure: (errorMessage) {
-        if (!mounted) return;
-        context.showSnackBar(errorMessage);
-        Navigator.pop(context);
-      },
-    );
+    if (navigator.canPop()) {
+      navigator.pop();
+      if (navigator.canPop()) {
+        navigator.pop();
+      }
+    } else {
+      GoRouter.of(context).goNamed(Routes.initialView);
+    }
   }
 
   Future<void> _openHiveSigner() async {
+    // run after the first frame: the screen may already be gone
+    if (!mounted) return;
     setState(() {
-      _hasHandledCallback = false;
       _isLaunching = true;
       _hasAttemptedLaunch = true;
       _launchFailed = false;
@@ -129,7 +84,15 @@ class _HiveSignerAuthViewState extends State<HiveSignerAuthView> {
 
     await closeInAppWebView();
 
-    final bool launched = await Act.launchThisUrl(_authorizeUri.toString());
+    bool launched = false;
+    try {
+      final Uri authorize = await _signIn.flow.start(SignInSource.hiveSigner);
+      _requestId = WavesSignIn.requestIdOf(authorize);
+      launched = await Act.launchThisUrl(authorize.toString());
+    } catch (_) {
+      // the request could not be kept (secure storage): nothing is opened, the button is back for a retry
+      launched = false;
+    }
 
     if (!mounted) {
       return;

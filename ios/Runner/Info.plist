@@ -47,6 +47,8 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+        <key>FlutterDeepLinkingEnabled</key>
+        <false/>
         <key>LSApplicationQueriesSchemes</key>
         <array>
         <string>http</string>
