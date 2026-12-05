@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:waves/core/common/extensions/ui.dart';
 import 'package:waves/core/locales/locale_text.dart';
 import 'package:waves/features/auth/pkce/waves_sign_in.dart';
 import 'package:waves/features/auth/presentation/controller/hive_signer_controller.dart';
@@ -23,8 +24,13 @@ class SignInLinks {
   })  : _saveLogin = saveLogin ?? HiveSignerController().saveLogin,
         _links = links ?? (() => AppLinks().uriLinkStream);
 
-  /// Every answer that belonged to a waiting request, after the account was saved for a success.
+  /// Every answer that belonged to a waiting request, after the account was saved for a success: the sign-in
+  /// screen that sent the request ([SignInSucceeded.source], [SignInFailed.source]) closes on it.
   Stream<SignInOutcome> get outcomes => _outcomes.stream;
+
+  /// The latest outcome until [SignInNotices] has shown it, also one that arrived before any screen was up (the
+  /// answer started the app).
+  final ValueNotifier<SignInOutcome?> notice = ValueNotifier<SignInOutcome?>(null);
 
   Future<void> start() async {
     if (_subscription != null) return;
@@ -45,10 +51,15 @@ class SignInLinks {
     if (outcome is SignInNotOurs || outcome is SignInIgnored) return;
     if (outcome is SignInSucceeded) {
       if (!await _saveLogin(outcome.username, outcome.token)) {
-        _outcomes.add(const SignInFailed(SignInFailure.accountDeleted));
+        _report(SignInFailed(SignInFailure.accountDeleted, null, outcome.source));
         return;
       }
     }
+    _report(outcome);
+  }
+
+  void _report(SignInOutcome outcome) {
+    notice.value = outcome;
     _outcomes.add(outcome);
   }
 
@@ -70,6 +81,8 @@ class SignInLinks {
             return LocaleText.signInNoAccountInEcency;
           case 'authority_too_low':
             return LocaleText.signInAuthorityTooLow;
+          case 'pin_required':
+            return LocaleText.signInPinRequired;
           default:
             return LocaleText.signInFailed;
         }
@@ -79,4 +92,43 @@ class SignInLinks {
         return LocaleText.signInFailed;
     }
   }
+}
+
+/// Shows each sign-in outcome as a toast, wherever the user is: on the sign-in screen, or on the first screen after
+/// the answer started the app. Placed once at the app's root.
+class SignInNotices extends StatefulWidget {
+  final ValueNotifier<SignInOutcome?> notice;
+  final String Function(SignInOutcome) message;
+  final Widget child;
+
+  const SignInNotices({super.key, required this.notice, required this.child, this.message = SignInLinks.message});
+
+  @override
+  State<SignInNotices> createState() => _SignInNoticesState();
+}
+
+class _SignInNoticesState extends State<SignInNotices> {
+  @override
+  void initState() {
+    super.initState();
+    widget.notice.addListener(_show);
+    // one that came before this was built
+    WidgetsBinding.instance.addPostFrameCallback((_) => _show());
+  }
+
+  @override
+  void dispose() {
+    widget.notice.removeListener(_show);
+    super.dispose();
+  }
+
+  void _show() {
+    final SignInOutcome? outcome = widget.notice.value;
+    if (outcome == null || !mounted) return;
+    widget.notice.value = null;
+    context.showSnackBar(widget.message(outcome));
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

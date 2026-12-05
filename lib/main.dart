@@ -142,7 +142,10 @@ class MyApp extends StatelessWidget {
                 ),
                 child: ResponsiveLayout(
                   data: responsiveData,
-                  child: child ?? const SizedBox.shrink(),
+                  child: SignInNotices(
+                    notice: get_it.getIt<SignInLinks>().notice,
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               );
             },

@@ -39,7 +39,7 @@ class _EcencyAuthViewState extends State<EcencyAuthView> {
   @override
   void initState() {
     super.initState();
-    // the answer arrives on the verified callback and is taken app wide (SignInLinks); this screen shows how it went
+    // the answer arrives on the verified callback and is taken app wide (SignInLinks)
     _outcomes = _signIn.outcomes.listen(_onOutcome);
   }
 
@@ -50,10 +50,10 @@ class _EcencyAuthViewState extends State<EcencyAuthView> {
     super.dispose();
   }
 
+  /// The toast comes from SignInNotices; this screen closes once its own request signed the account in.
   void _onOutcome(SignInOutcome outcome) {
     if (!mounted) return;
-    _showSnackBar(SignInLinks.message(outcome));
-    if (outcome is SignInSucceeded) {
+    if (outcome is SignInSucceeded && outcome.source == SignInSource.ecency) {
       final NavigatorState navigator = Navigator.of(context);
       if (navigator.canPop()) navigator.pop();
       if (navigator.canPop()) navigator.pop();

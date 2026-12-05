@@ -104,6 +104,7 @@ Both sign in through a PKCE code (`lib/features/auth/pkce`): no key and no Ecenc
 - **Login with HiveSigner** asks HiveSigner for a code answered on `waves://hivesigner-auth`. HiveSigner accepts an app scheme only for a PKCE code request on a callback registered for `ecency.app`.
 - The verifier stays in the device's secure storage. `SignInLinks` takes every answer for the whole app, also the one that started it, checks that it belongs to the waiting request (its id, its callback, under 15 minutes old) and that the code carries the request's challenge, then exchanges the code at `https://hivesigner.com/api/oauth2/token` with the verifier and no secret. The token is stored as a HiveSigner login.
 - An Ecency version without this sign-in answers with a sign-in proof instead of a code: Waves asks the user to update Ecency.
+- When a username was entered, only a token for that account is taken (on iOS any app can claim `ecency://` and answer with a code for its own account). `SignInNotices` at the app's root shows how each sign-in went, also when the answer started the app.
 
 Tests: `flutter test test/waves_sign_in_test.dart`.
 

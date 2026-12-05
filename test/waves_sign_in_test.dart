@@ -274,6 +274,47 @@ void main() {
       expect(sent, isEmpty);
     });
 
+    test('with a username asked for, a token for another account is refused, whatever the answer says', () async {
+      // on iOS any app can claim ecency://, see the challenge and answer with a code it signed for its own account
+      answer = (_) => http.Response(jsonEncode({'access_token': 'token-x', 'username': 'mallory'}), 200);
+      await flow().start(SignInSource.ecency, username: 'alice');
+      final PendingSignIn p = store.value!;
+      final SignInOutcome outcome = await flow().handle(Uri.https('ecency.com', '/waves-signin', {
+        'status': 'success',
+        'code': codeFor(PkcePair.challengeOf(p.verifier), author: 'mallory'),
+        'request_id': p.id,
+      }));
+      expect((outcome as SignInFailed).reason, SignInFailure.accountMismatch);
+    });
+
+    test('each outcome names the sign-in it answers', () async {
+      PendingSignIn p = await started(SignInSource.hiveSigner);
+      SignInOutcome outcome = await flow().handle(hiveSignerAnswer(p, {
+        'code': codeFor(PkcePair.challengeOf(p.verifier)),
+      }));
+      expect((outcome as SignInSucceeded).source, SignInSource.hiveSigner);
+      p = await started(SignInSource.ecency);
+      outcome = await flow().handle(ecencyAnswer(p, {'status': 'error', 'error': 'user_cancelled'}));
+      expect((outcome as SignInFailed).source, SignInSource.ecency);
+    });
+
+    test('a code in HiveSigner padded form (dots for padding) is read', () async {
+      final PendingSignIn p = await started(SignInSource.hiveSigner);
+      String code = codeFor(PkcePair.challengeOf(p.verifier));
+      while (code.length % 4 != 0) {
+        code += '.';
+      }
+      expect(code, contains('.'), reason: 'the case needs padding');
+      expect(await flow().handle(hiveSignerAnswer(p, {'code': code})), isA<SignInSucceeded>());
+    });
+
+    test('the waiting request, with the account asked for, survives the app being closed', () {
+      final PendingSignIn p = PendingSignIn('id-1', 'verifier', SignInSource.ecency, now, username: 'alice');
+      final PendingSignIn back = PendingSignIn.fromJson(jsonDecode(jsonEncode(p.toJson())) as Map<String, dynamic>)!;
+      expect([back.id, back.verifier, back.source, back.createdAt, back.username],
+          [p.id, p.verifier, p.source, p.createdAt, 'alice']);
+    });
+
     test('an answer naming another account than the token is refused', () async {
       final PendingSignIn p = await started(SignInSource.ecency);
       final SignInOutcome outcome = await flow().handle(ecencyAnswer(p, {
@@ -384,7 +425,7 @@ void main() {
 
     test('Flutter deep linking is off, so only the app handles the link (app_links)', () {
       final String manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
-      expect(manifest, contains('android:name="flutter_deeplinking_enabled"'));
+      expect(manifest, matches(RegExp(r'android:name="flutter_deeplinking_enabled"\s*android:value="false"')));
       final String plist = File('ios/Runner/Info.plist').readAsStringSync();
       expect(plist, matches(RegExp(r'<key>FlutterDeepLinkingEnabled</key>\s*<false/>')));
     });

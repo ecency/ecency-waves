@@ -97,6 +97,7 @@ class LocaleText {
   static String get signInUpdateEcency => "sign_in_update_ecency".tr();
   static String get signInNoAccountInEcency => "sign_in_no_account_in_ecency".tr();
   static String get signInAuthorityTooLow => "sign_in_authority_too_low".tr();
+  static String get signInPinRequired => "sign_in_pin_required".tr();
   static String get selectTipAmount => "select_tip_amount".tr();
   static String get selectToken => "select_token".tr();
   static String get somethingWentWrong => "something_went_wrong".tr();

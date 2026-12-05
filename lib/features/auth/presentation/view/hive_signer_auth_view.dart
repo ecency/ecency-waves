@@ -31,7 +31,7 @@ class _HiveSignerAuthViewState extends State<HiveSignerAuthView> {
   @override
   void initState() {
     super.initState();
-    // HiveSigner answers with a PKCE code (#143), taken app wide (SignInLinks); this screen shows how it went
+    // HiveSigner answers with a PKCE code (#143), taken app wide (SignInLinks)
     _outcomes = _signIn.outcomes.listen(_onOutcome);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _openHiveSigner();
@@ -45,10 +45,16 @@ class _HiveSignerAuthViewState extends State<HiveSignerAuthView> {
     super.dispose();
   }
 
+  /// The toast comes from SignInNotices; this screen closes on the answer to its own request.
   Future<void> _onOutcome(SignInOutcome outcome) async {
+    final SignInSource? source = outcome is SignInSucceeded
+        ? outcome.source
+        : outcome is SignInFailed
+            ? outcome.source
+            : null;
+    if (source != SignInSource.hiveSigner) return;
     await closeInAppWebView();
     if (!mounted) return;
-    context.showSnackBar(SignInLinks.message(outcome));
     final NavigatorState navigator = Navigator.of(context);
     if (outcome is! SignInSucceeded) {
       if (navigator.canPop()) navigator.pop();
@@ -65,6 +71,8 @@ class _HiveSignerAuthViewState extends State<HiveSignerAuthView> {
   }
 
   Future<void> _openHiveSigner() async {
+    // run after the first frame: the screen may already be gone
+    if (!mounted) return;
     setState(() {
       _isLaunching = true;
       _hasAttemptedLaunch = true;
