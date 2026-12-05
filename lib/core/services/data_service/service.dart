@@ -98,6 +98,17 @@ Future<String> setFollowStatusFromPlatform(
   return _error();
 }
 
+Future<String> updateFollowStatusFromPlatform(
+  String username,
+  String author,
+  bool follow,
+  String? postingKey,
+  String? authKey,
+  String? token,
+) {
+  return _error();
+}
+
 Future<String> _error() {
   return Future.value('error');
 }
