@@ -4,6 +4,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:waves/core/socket/provider/socket_provider.dart';
 import 'package:waves/core/utilities/constants/server_constants.dart';
+import 'package:waves/core/utilities/enum.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 /// A HiveAuth socket that never opens (no network, a host that does not resolve), as web_socket_channel reports it:
@@ -136,11 +137,15 @@ void main() {
         servers: const ['wss://one.example'],
         connect: (_) => ++tries <= 6 ? FailingChannel() : server,
       );
+      final List<SocketType> events = [];
+      socket.stream.listen((e) => events.add(e.type));
       time.elapse(const Duration(seconds: 31));
       socket.sendDataToSocket('{"cmd":"sign_req"}');
       time.elapse(const Duration(minutes: 5));
       expect(tries, greaterThan(6));
       expect(server.sent, isEmpty);
+      // the screen waiting for an answer is told, once, instead of loading forever
+      expect(events.where((t) => t == SocketType.unreachable), hasLength(1));
     });
   });
 }

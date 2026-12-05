@@ -113,9 +113,12 @@ class SocketProvider {
   /// 2 seconds for as long as it runs.
   void _scheduleReconnect() {
     _connected = false;
-    // a request held for this connection failed with it: the screen's own timeout tells the user, and it is never
-    // sent minutes later when the server is back
-    _waiting.clear();
+    // a request held for this connection failed with it: the screen waiting for it is told (it has no timer before
+    // the server answers), and it is never sent minutes later when the server is back
+    if (_waiting.isNotEmpty) {
+      _waiting.clear();
+      if (!_controller.isClosed) _controller.add(SocketResponse(type: SocketType.unreachable, value: null));
+    }
     if (_disposed || (_retry?.isActive ?? false)) return;
     final int seconds = min(60, 2 << min(_failures, 5));
     _failures++;

@@ -10,7 +10,8 @@ enum ThreadFeedType {all,ecency,peakd,liketu,leo}
 
 enum BookmarkType {thread}
 
-enum SocketType {connected,authWait,authAck,authNack,signWait,signAck,signNack,signErr}
+/// [unreachable]: the HiveAuth server could not be reached for a request that was waiting to go out.
+enum SocketType {connected,authWait,authAck,authNack,signWait,signAck,signNack,signErr,unreachable}
 
 enum SocketInputType {auth_req,sign_req}
 
