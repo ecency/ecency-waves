@@ -1,3 +1,4 @@
+import 'package:waves/features/threads/presentation/thread_feed/widgets/post_counts.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:waves/core/common/extensions/ui.dart';
@@ -42,6 +43,22 @@ class _VoteIconButtonState extends State<VoteIconButton> {
     super.initState();
   }
 
+  /// A new item for this button (the feed reloaded): its voters replace the list here. A Waves item comes without
+  /// voters: a vote added here stays until the reloaded net_votes has grown to count it.
+  @override
+  void didUpdateWidget(covariant VoteIconButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.item, widget.item)) return;
+    final List<ActiveVoteModel> fresh = widget.item.activeVotes ?? [];
+    final bool counted = widget.item.votersKnown ||
+        (widget.item.netVotes ?? 0) > (oldWidget.item.netVotes ?? 0);
+    final List<ActiveVoteModel> keep = counted
+        ? const []
+        : items.where((local) => fresh.every((v) => v.voter != local.voter)).toList();
+    items = [...fresh, ...keep];
+    isVoted = isVotedByUser(context, context.read<UserController>());
+  }
+
   @override
   void didChangeDependencies() {
     theme = Theme.of(context);
@@ -55,7 +72,7 @@ class _VoteIconButtonState extends State<VoteIconButton> {
     final iconColor =
         isVoted ? theme.primaryColor : widget.iconColor ?? theme.primaryColorDark.withOpacity(0.9);
     final textWidget = Text(
-      "${items.length}",
+      "${PostCounts.votes(votersKnown: widget.item.votersKnown, netVotes: widget.item.netVotes, shown: items.length)}",
       style: widget.textStyle ??
           theme.textTheme.labelLarge!
               .copyWith(color: iconColor),
@@ -139,14 +156,10 @@ class _VoteIconButtonState extends State<VoteIconButton> {
     );
   }
 
+  /// From the voters shown here, which also hold a vote added here that the item does not list yet.
   bool isVotedByUser(BuildContext context, UserController userController) {
-    if (userController.userName != null &&
-        widget.item.activeVotes != null &&
-        widget.item.activeVotes!.isNotEmpty) {
-      return widget.item.activeVotes!
-          .any((vote) => vote.voter == userController.userName);
-    }
-    return false;
+    final String? me = userController.userName;
+    return me != null && items.any((vote) => vote.voter == me);
   }
 
   ActiveVoteModel? _findUserVote(String? userName) {

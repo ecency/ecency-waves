@@ -38,7 +38,7 @@ class PostingAuthController extends ChangeNotifier {
         hideLoader();
         onSuccess();
       } else {
-        showToast(response.errorMessage);
+        showToast(proofResponse.errorMessage);
         hideLoader();
       }
     } else {

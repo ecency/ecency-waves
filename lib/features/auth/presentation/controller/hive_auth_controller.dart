@@ -45,6 +45,11 @@ class HiveAuthController extends HiveTransactionController {
         _onSocketAuthWait(data);
       } else if (data.type == SocketType.authAck) {
         _decrytDataFromSocket(data.value as String);
+      } else if (data.type == SocketType.unreachable) {
+        // HiveAuth could not be reached: the request never went out
+        showError(LocaleText.somethingWentWrong);
+        onFailure();
+        resetListeners();
       } else if (data.type == SocketType.authNack) {
         showError(LocaleText.emAuthNackMessage);
         onFailure();
@@ -66,7 +71,8 @@ class HiveAuthController extends HiveTransactionController {
       SocketAuthRequestModel socketAuthRequest = SocketAuthRequestModel(
           accountName: accountName,
           encryptedData: redirectionResponse.data!.encryptedData);
-      socketProvider.sendDataToSocket(socketAuthRequest.toJsonString());
+      if (disposed) return;
+      socketProvider.sendDataToSocket(socketAuthRequest.toJsonString(), owner: this);
       authKey = redirectionResponse.data!.authKey;
     } else {
       onServerFailure();

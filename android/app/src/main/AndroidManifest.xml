@@ -93,6 +93,15 @@
                     android:host="hivesigner-auth"
                     android:scheme="waves" />
             </intent-filter>
+            <!-- Ecency's answer to a tip sent from the upvote dialog -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="transfer"
+                    android:scheme="waves" />
+            </intent-filter>
             <!-- links are read by app_links only; the router never sees them -->
             <meta-data
                 android:name="flutter_deeplinking_enabled"

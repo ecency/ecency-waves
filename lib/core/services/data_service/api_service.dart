@@ -32,9 +32,9 @@ import 'package:waves/features/search/models/search_user_model.dart';
 class ApiService {
   static const List<String> _rpcUrls = [
     'https://api.hive.blog',
-    'https://hive-api.arcange.eu',
-    'https://api.openhive.network',
     'https://api.deathwing.me',
+    'https://api.openhive.network',
+    'https://rpc.mahdiyari.info',
   ];
 
   // --- Sticky node handling (prevents cross-node pagination drift) ---
@@ -303,6 +303,27 @@ class ApiService {
 
   // -------------------------- Discussion / Comments --------------------------
 
+  /// The posts in a bridge.get_discussion result.
+  static List<dynamic> discussionEntries(Object? result) {
+    final List<dynamic> entries = [];
+    if (result is Map<String, dynamic> && !result.containsKey('post') && !result.containsKey('replies')) {
+      // the bridge's own shape: every post of the discussion, keyed author/permlink, each with its stats
+      entries.addAll(result.values.whereType<Map<String, dynamic>>());
+    } else if (result is Map<String, dynamic>) {
+      final post = result['post'];
+      if (post is Map<String, dynamic>) entries.add(post);
+      final replies = result['replies'];
+      if (replies is List) {
+        entries.addAll(replies);
+      } else if (replies is Map) {
+        entries.addAll((replies as Map).values);
+      }
+    } else if (result is List) {
+      entries.addAll(result);
+    }
+    return entries;
+  }
+
   Future<ActionListDataResponse<ThreadFeedModel>> getComments(
       String accountName,
       String permlink,
@@ -336,18 +357,7 @@ class ApiService {
         final decoded = jsonDecode(discussionRes.body);
         if (!(decoded is Map && decoded['error'] != null)) {
           final result = (decoded is Map) ? decoded['result'] : decoded;
-          if (result is Map<String, dynamic>) {
-            final post = result['post'];
-            if (post is Map<String, dynamic>) entries.add(post);
-            final replies = result['replies'];
-            if (replies is List) {
-              entries.addAll(replies);
-            } else if (replies is Map) {
-              entries.addAll((replies as Map).values);
-            }
-          } else if (result is List) {
-            entries.addAll(result);
-          }
+          entries.addAll(discussionEntries(result));
         }
       }
 

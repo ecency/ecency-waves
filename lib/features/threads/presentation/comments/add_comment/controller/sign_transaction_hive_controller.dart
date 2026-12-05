@@ -86,6 +86,11 @@ class SignTransactionHiveController extends HiveTransactionController {
             : true);
         showError(successMessage);
         resetListeners();
+      } else if (data.type == SocketType.unreachable) {
+        // HiveAuth could not be reached: the request never went out
+        showError(LocaleText.somethingWentWrong);
+        onFailure();
+        resetListeners();
       } else if (data.type == SocketType.signNack ||
           data.type == SocketType.signErr) {
         showError(failureMessage);
@@ -147,7 +152,8 @@ class SignTransactionHiveController extends HiveTransactionController {
             accountName: authData.accountName,
             token: authData.auth.token,
             data: response.data!);
-        socketProvider.sendDataToSocket(socketSignRequest.toJsonString());
+        if (disposed) return;
+        socketProvider.sendDataToSocket(socketSignRequest.toJsonString(), owner: this);
       } else {
         onServerFailure(
           message: response.errorMessage.isNotEmpty

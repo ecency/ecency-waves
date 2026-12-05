@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:waves/core/dependency_injection/dependency_injection.dart';
 import 'package:waves/core/routes/routes.dart';
+import 'package:waves/core/utilities/progress_dialog.dart';
 import 'package:waves/features/threads/models/thread_feeds/thread_feed_model.dart';
 import 'package:waves/features/threads/repository/thread_repository.dart';
 import 'package:waves/features/user/view/user_controller.dart';
@@ -33,24 +34,9 @@ class HivePostLinkHandler {
     final repository = getIt<ThreadRepository>();
     final observer = context.read<UserController>().userName;
 
-    BuildContext? dialogContext;
-    void closeDialog() {
-      if (dialogContext != null) {
-        Navigator.of(dialogContext!).pop();
-        dialogContext = null;
-      }
-    }
-
-    if (context.mounted) {
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) {
-          dialogContext = ctx;
-          return const Center(child: CircularProgressIndicator());
-        },
-      );
-    }
+    // the spinner may be closed by the back button or the screen left before the post loads (ECENCY-WAVES-5X)
+    final ProgressDialog? progress = context.mounted ? ProgressDialog.show(context) : null;
+    void closeDialog() => progress?.dismiss();
 
     try {
       final response = await repository.getcomments(
