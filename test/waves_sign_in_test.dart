@@ -437,7 +437,7 @@ void main() {
       expect(store.value!.source, SignInSource.hiveSigner, reason: 'B is still waiting for its answer');
     });
 
-    test('each outcome names its request, so only the screen that sent it closes', () async {
+    test('each outcome names its request, and requestIdOf reads it from the link start made (the screens match the two)', () async {
       await flow().start(SignInSource.ecency);
       final PendingSignIn p = store.value!;
       final SignInOutcome ok = await flow().handle(Uri.https('ecency.com', '/waves-signin', {
