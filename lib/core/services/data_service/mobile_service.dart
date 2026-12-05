@@ -1,13 +1,33 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:waves/core/locales/locale_text.dart';
 
 const String channel = 'bridge';
 const platform = MethodChannel(channel);
 
+/// How long a call to the signing page may take. The page never answers when its scripts did not load (offline at
+/// start, a CDN down); without a limit the action's spinner stayed forever.
+const Duration bridgeAnswerLimit = Duration(seconds: 60);
+
+/// The signing page did not answer within [bridgeAnswerLimit].
+class BridgeTimeoutException implements Exception {
+  @override
+  String toString() => LocaleText.somethingWentWrong;
+}
+
+/// [method] on the signing page, failing with [BridgeTimeoutException] after [bridgeAnswerLimit]. Not for a
+/// transfer: one that went through slowly would be reported as failed, and a retry would pay twice.
+Future<String> _ask(String method, Map<String, dynamic> arguments) async {
+  final Object? response = await platform
+      .invokeMethod<Object?>(method, arguments)
+      .timeout(bridgeAnswerLimit, onTimeout: () => throw BridgeTimeoutException());
+  return response as String;
+}
+
 Future<String> runThisJS_(String jsCode) async {
   final String reqId = 'runThisJS_${DateTime.now().toIso8601String()}';
-  final String response = await platform.invokeMethod('runThisJS', {
+  final String response = await _ask('runThisJS', {
     'id': reqId,
     'jsCode': jsCode,
   });
@@ -16,7 +36,7 @@ Future<String> runThisJS_(String jsCode) async {
 
 Future<String> getRedirectUriDataFromPlatform(String username) async {
   final String id = 'getRedirectUriData_${DateTime.now().toIso8601String()}';
-  final String response = await platform.invokeMethod('getRedirectUriData', {
+  final String response = await _ask('getRedirectUriData', {
     'id': id,
     'username': username,
   });
@@ -26,7 +46,7 @@ Future<String> getRedirectUriDataFromPlatform(String username) async {
 Future<String> getDecryptedHASTokenFromPlatform(
     String username, String encryptedData, String authKey) async {
   final String id = 'getDecryptedHASToken_${DateTime.now().toIso8601String()}';
-  final String response = await platform.invokeMethod('getDecryptedHASToken', {
+  final String response = await _ask('getDecryptedHASToken', {
     'id': id,
     'username': username,
     'encryptedData': encryptedData,
@@ -87,7 +107,7 @@ Future<String> voteContentFromPlatform(
   String? token,
 ) async {
   final String id = 'voteContent${DateTime.now().toIso8601String()}';
-  final String response = await platform.invokeMethod('voteContent', {
+  final String response = await _ask('voteContent', {
     'id': id,
     'username': username,
     'author': author,
@@ -134,7 +154,7 @@ Future<String> getImageUploadProofWithPostingKeyFromPlatform(
   final String id =
       'getImageUploadProofWithPostingKey${DateTime.now().toIso8601String()}';
   final String response =
-      await platform.invokeMethod('getImageUploadProofWithPostingKey', {
+      await _ask('getImageUploadProofWithPostingKey', {
     'id': id,
     'username': username,
     'postingKey': postingKey,
@@ -151,7 +171,7 @@ Future<String> muteUserFromPlatform(
   String? token,
 ) async {
   final String id = 'muteUser${DateTime.now().toIso8601String()}';
-  final String response = await platform.invokeMethod('muteUser', {
+  final String response = await _ask('muteUser', {
     'id': id,
     'username': username,
     'author': author,
@@ -172,7 +192,7 @@ Future<String> setFollowStatusFromPlatform(
   String? token,
 ) async {
   final String id = 'followUser${DateTime.now().toIso8601String()}';
-  final String response = await platform.invokeMethod('followUser', {
+  final String response = await _ask('followUser', {
     'id': id,
     'username': username,
     'author': author,
@@ -211,7 +231,7 @@ Future<String> castPollVoteFromPlatform(
   String? token,
 ) async {
   final String id = 'castPollVote${DateTime.now().toIso8601String()}';
-  final String response = await platform.invokeMethod('castPollVote', {
+  final String response = await _ask('castPollVote', {
     'id': id,
     'username': username,
     'pollId': pollId,
