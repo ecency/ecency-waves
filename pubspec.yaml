@@ -69,6 +69,7 @@ dependencies:
 
   http_parser: ^4.1.2
   collection: ^1.19.1
+  crypto: ^3.0.6
   intl: ^0.20.2
   markdown: ^7.3.0
   firebase_core: ^4.0.0

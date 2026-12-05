@@ -73,14 +73,18 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
 
-            <intent-filter>
+            <!-- Sign-in answers from the Ecency app and HiveSigner (#143): a verified App Link, opened only in
+                 Waves (ecency.com/.well-known/assetlinks.json lists this app's signing certificate). -->
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:host="ecency-login"
-                    android:scheme="waves" />
+                    android:scheme="https"
+                    android:host="ecency.com"
+                    android:path="/waves-signin" />
             </intent-filter>
+            <!-- HiveSigner's sign-in answer (#143): a PKCE code, worthless without the verifier Waves keeps -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
