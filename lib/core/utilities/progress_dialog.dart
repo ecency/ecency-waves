@@ -2,30 +2,34 @@ import 'package:flutter/material.dart';
 
 /// A spinner shown over the screen while something loads, closed with [dismiss].
 ///
-/// It keeps the navigator it was pushed on and whether it is still open, never the dialog's own context: the
-/// spinner can be gone before [dismiss] (Android's back button closes it even with barrierDismissible false, or the
-/// screen was left), and a pop then would hit a context no longer in the tree, or close the screen under it
-/// (Sentry ECENCY-WAVES-5X).
+/// It keeps its own route and the navigator it was pushed on, never the dialog's context: the spinner can be gone
+/// before [dismiss] (Android's back button closes it even with barrierDismissible false, or the screen was left),
+/// and a pop then hit a context no longer in the tree (Sentry ECENCY-WAVES-5X), or closed the screen under it.
+/// Removing its own route also leaves alone any screen opened above it meanwhile.
 class ProgressDialog {
   final NavigatorState _navigator;
+  final Route<void> _route;
   bool _open = true;
 
-  ProgressDialog._(this._navigator);
+  ProgressDialog._(this._navigator, this._route);
 
   static ProgressDialog show(BuildContext context) {
-    // showDialog pushes on the root navigator
-    final ProgressDialog dialog = ProgressDialog._(Navigator.of(context, rootNavigator: true));
-    showDialog<void>(
+    // the root navigator, as showDialog uses
+    final NavigatorState navigator = Navigator.of(context, rootNavigator: true);
+    final DialogRoute<void> route = DialogRoute<void>(
       context: context,
       barrierDismissible: false,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
       builder: (_) => const Center(child: CircularProgressIndicator()),
-    ).whenComplete(() => dialog._open = false);
+    );
+    final ProgressDialog dialog = ProgressDialog._(navigator, route);
+    navigator.push(route).whenComplete(() => dialog._open = false);
     return dialog;
   }
 
   void dismiss() {
     if (!_open || !_navigator.mounted) return;
     _open = false;
-    _navigator.pop();
+    _navigator.removeRoute(_route);
   }
 }

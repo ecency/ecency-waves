@@ -43,6 +43,21 @@ void main() {
     expect(find.text('notifications'), findsOneWidget, reason: 'the screen under the spinner must stay');
   });
 
+  testWidgets('a screen opened above the spinner stays; only the spinner goes', (tester) async {
+    final BuildContext context = await screen(tester);
+    final ProgressDialog dialog = ProgressDialog.show(context);
+    await tester.pump();
+    tester.state<NavigatorState>(find.byType(Navigator)).push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('above'))));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    dialog.dismiss();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('above'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator, skipOffstage: false), findsNothing);
+  });
+
   testWidgets('dismiss after the screen and the spinner are gone does not throw', (tester) async {
     final BuildContext context = await screen(tester);
     final ProgressDialog dialog = ProgressDialog.show(context);
