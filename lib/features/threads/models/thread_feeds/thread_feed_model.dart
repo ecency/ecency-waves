@@ -344,6 +344,7 @@ class ThreadFeedModel extends Equatable {
         parentPermlink,
         depth,
         activeVotes,
+        netVotes,
         children,
         body,
         title
