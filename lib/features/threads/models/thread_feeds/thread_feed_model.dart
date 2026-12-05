@@ -207,6 +207,7 @@ class ThreadFeedModel extends Equatable {
   Map<String, dynamic> toJson() {
     return {
       'post_id': postId,
+      if (netVotes != null) 'net_votes': netVotes,
       'author': author,
       'permlink': permlink,
       'category': category,

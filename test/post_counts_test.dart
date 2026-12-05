@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:waves/features/threads/models/thread_feeds/thread_feed_model.dart';
 import 'package:waves/features/threads/presentation/thread_feed/widgets/post_counts.dart';
 
 void main() {
@@ -18,6 +19,21 @@ void main() {
     test('neither known: the votes added here', () {
       expect(PostCounts.votes(knownVoters: 0, netVotes: null, shown: 1), 1);
     });
+  });
+
+  test('a feed item saved on the device keeps its net_votes', () {
+    final ThreadFeedModel item = ThreadFeedModel.fromJson({
+      'post_id': 1,
+      'author': 'a',
+      'permlink': 'p',
+      'category': '',
+      'title': '',
+      'body': 'hi',
+      'created': '2026-12-05T10:00:00',
+      'net_votes': 7,
+    });
+    expect(item.netVotes, 7);
+    expect(ThreadFeedModel.fromJson(item.toJson()).netVotes, 7);
   });
 
   group('the share link', () {
