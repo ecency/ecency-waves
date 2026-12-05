@@ -19,6 +19,8 @@ class ProgressDialog {
     final DialogRoute<void> route = DialogRoute<void>(
       context: context,
       barrierDismissible: false,
+      // as showDialog picks it
+      barrierColor: DialogTheme.of(context).barrierColor ?? Theme.of(context).dialogTheme.barrierColor ?? Colors.black54,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
       builder: (_) => const Center(child: CircularProgressIndicator()),
     );
