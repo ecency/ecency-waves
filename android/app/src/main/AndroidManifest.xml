@@ -89,6 +89,15 @@
                     android:host="hivesigner-auth"
                     android:scheme="waves" />
             </intent-filter>
+            <!-- Ecency's answer to a tip sent from the upvote dialog -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="transfer"
+                    android:scheme="waves" />
+            </intent-filter>
         </activity>
 
         <!-- Flutter embedding v2 -->
