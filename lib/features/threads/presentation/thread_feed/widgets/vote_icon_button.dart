@@ -56,8 +56,7 @@ class _VoteIconButtonState extends State<VoteIconButton> {
         ? const []
         : items.where((local) => fresh.every((v) => v.voter != local.voter)).toList();
     items = [...fresh, ...keep];
-    isVoted = isVotedByUser(context, context.read<UserController>()) ||
-        items.any((v) => v.voter == context.read<UserController>().userName);
+    isVoted = isVotedByUser(context, context.read<UserController>());
   }
 
   @override
@@ -157,14 +156,10 @@ class _VoteIconButtonState extends State<VoteIconButton> {
     );
   }
 
+  /// From the voters shown here, which also hold a vote added here that the item does not list yet.
   bool isVotedByUser(BuildContext context, UserController userController) {
-    if (userController.userName != null &&
-        widget.item.activeVotes != null &&
-        widget.item.activeVotes!.isNotEmpty) {
-      return widget.item.activeVotes!
-          .any((vote) => vote.voter == userController.userName);
-    }
-    return false;
+    final String? me = userController.userName;
+    return me != null && items.any((vote) => vote.voter == me);
   }
 
   ActiveVoteModel? _findUserVote(String? userName) {
