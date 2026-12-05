@@ -45,6 +45,42 @@ class _Sink implements WebSocketSink {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// A HiveAuth server that opens: it says connected, and keeps what the app sends.
+class OpenChannel implements WebSocketChannel {
+  final StreamController<dynamic> _incoming = StreamController<dynamic>();
+  final List<dynamic> sent = [];
+
+  OpenChannel() {
+    scheduleMicrotask(() => _incoming.add('{"cmd":"connected","timeout":30}'));
+  }
+
+  @override
+  Future<void> get ready => Future<void>.value();
+
+  @override
+  Stream<dynamic> get stream => _incoming.stream;
+
+  @override
+  WebSocketSink get sink => _RecordingSink(sent);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RecordingSink implements WebSocketSink {
+  final List<dynamic> sent;
+  _RecordingSink(this.sent);
+
+  @override
+  void add(dynamic data) => sent.add(data);
+
+  @override
+  Future<void> close([int? closeCode, String? closeReason]) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   test('only live HiveAuth servers are listed', () {
     expect(socketServers, isNot(contains('wss://ha.ecency.com')));
@@ -72,5 +108,39 @@ void main() {
     // 2 s apart forever was 300 tries in 10 minutes; backing off to a minute is under 20
     expect(attempts.length, lessThan(20));
     expect(attempts.length, greaterThan(5), reason: 'it keeps trying, only slower');
+  });
+
+  test('a request sent while waiting to reconnect connects at once and is delivered, not dropped', () {
+    fakeAsync((time) {
+      int tries = 0;
+      final OpenChannel server = OpenChannel();
+      final SocketProvider socket = SocketProvider(
+        servers: const ['wss://one.example'],
+        connect: (_) => ++tries <= 5 ? FailingChannel() : server,
+      );
+      // tries at 0, 2, 6, 14 and 30 s fail: the next one is 32 s away
+      time.elapse(const Duration(seconds: 31));
+      expect(tries, 5);
+      socket.sendDataToSocket('{"cmd":"auth_req"}');
+      time.elapse(const Duration(seconds: 1));
+      expect(tries, 6, reason: 'the send does not wait for the backoff');
+      expect(server.sent, ['{"cmd":"auth_req"}']);
+    });
+  });
+
+  test('a request whose reconnect fails is dropped, never sent minutes later when the server is back', () {
+    fakeAsync((time) {
+      int tries = 0;
+      final OpenChannel server = OpenChannel();
+      final SocketProvider socket = SocketProvider(
+        servers: const ['wss://one.example'],
+        connect: (_) => ++tries <= 6 ? FailingChannel() : server,
+      );
+      time.elapse(const Duration(seconds: 31));
+      socket.sendDataToSocket('{"cmd":"sign_req"}');
+      time.elapse(const Duration(minutes: 5));
+      expect(tries, greaterThan(6));
+      expect(server.sent, isEmpty);
+    });
   });
 }

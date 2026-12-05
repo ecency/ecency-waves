@@ -32,6 +32,11 @@ class SocketProvider {
   bool _disposed = false;
   Timer? _retry;
 
+  /// The server said connected on the current socket: a send goes out at once. Until then sends wait in [_waiting]
+  /// (a closed socket drops them without a word, and the user's request would spin until they gave up).
+  bool _connected = false;
+  final List<String> _waiting = [];
+
   void _initializeSocket() {
     final String server = _normalizeServerUrl(_servers[_serverIndex % _servers.length]);
     _connectedServer = server;
@@ -51,6 +56,11 @@ class SocketProvider {
         switch (command) {
           case "connected":
             _failures = 0;
+            _connected = true;
+            for (final String waiting in _waiting) {
+              _socket.sink.add(waiting);
+            }
+            _waiting.clear();
             timeOutValue = map['timeout'] as int? ?? 30;
             _controller.add(SocketResponse(
                 type: SocketType.connected,
@@ -102,6 +112,10 @@ class SocketProvider {
   /// The next server, after 2, 4, 8, 16 and 32 seconds, then once a minute: offline, the app no longer tries every
   /// 2 seconds for as long as it runs.
   void _scheduleReconnect() {
+    _connected = false;
+    // a request held for this connection failed with it: the screen's own timeout tells the user, and it is never
+    // sent minutes later when the server is back
+    _waiting.clear();
     if (_disposed || (_retry?.isActive ?? false)) return;
     final int seconds = min(60, 2 << min(_failures, 5));
     _failures++;
@@ -114,8 +128,21 @@ class SocketProvider {
     });
   }
 
+  /// Sends now when connected; otherwise once the server says connected, and a reconnect still waiting out its
+  /// backoff starts at once (the user is waiting for this request).
   void sendDataToSocket(String jsonString) {
-    _socket.sink.add(jsonString);
+    if (_connected) {
+      _socket.sink.add(jsonString);
+      return;
+    }
+    _waiting.add(jsonString);
+    if (_retry?.isActive ?? false) {
+      _retry!.cancel();
+      try {
+        _socket.sink.close();
+      } catch (_) {}
+      if (!_disposed) _initializeSocket();
+    }
   }
 
   void dispose() {
