@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:waves/core/socket/models/socket_response.dart';
 import 'package:waves/core/utilities/constants/server_constants.dart';
 import 'package:waves/core/utilities/enum.dart';
@@ -14,20 +15,42 @@ class SocketProvider {
   final _controller = StreamController<SocketResponse>.broadcast();
   Stream<SocketResponse> get stream => _controller.stream;
 
-  SocketProvider() {
+  final List<String> _servers;
+  final WebSocketChannel Function(Uri) _connect;
+
+  SocketProvider({List<String>? servers, WebSocketChannel Function(Uri)? connect})
+      : _servers = servers ?? socketServers,
+        _connect = connect ?? WebSocketChannel.connect {
     _initializeSocket();
   }
 
   String get connectedServer => _connectedServer;
 
+  /// Failed connections since the last one that worked: the wait before the next try grows with it.
+  int _failures = 0;
+  int _serverIndex = 0;
+  bool _disposed = false;
+  Timer? _retry;
+
   void _initializeSocket() {
-    _socket = _connectToAvailableServer();
+    final String server = _normalizeServerUrl(_servers[_serverIndex % _servers.length]);
+    _connectedServer = server;
+    try {
+      _socket = _connect(Uri.parse(server));
+    } catch (_) {
+      _scheduleReconnect();
+      return;
+    }
+    // web_socket_channel reports a connection that never opened (offline, a host that does not resolve) on `ready`
+    // as well as on the stream: read here, so it is never an uncaught error; the stream's error retries
+    _socket.ready.then((_) {}, onError: (Object _) {});
     _socket.stream.listen((message) {
       var map = json.decode(message) as Map<String, dynamic>;
       var command = map['cmd'] as String?;
       if (command != null && command.isNotEmpty) {
         switch (command) {
           case "connected":
+            _failures = 0;
             timeOutValue = map['timeout'] as int? ?? 30;
             _controller.add(SocketResponse(
                 type: SocketType.connected,
@@ -66,23 +89,7 @@ class SocketProvider {
             break;
         }
       }
-    }, onError: (e) => _reconnect(), onDone: _reconnect, cancelOnError: true);
-  }
-
-  WebSocketChannel _connectToAvailableServer() {
-    Object? lastError;
-    for (final server in socketServers) {
-      try {
-        final normalizedServer = _normalizeServerUrl(server);
-        final channel = WebSocketChannel.connect(Uri.parse(normalizedServer));
-        _connectedServer = normalizedServer;
-        return channel;
-      } catch (error) {
-        lastError = error;
-      }
-    }
-    throw lastError ??
-        WebSocketChannelException('Failed to connect to any HiveAuth server');
+    }, onError: (Object _) => _scheduleReconnect(), onDone: _scheduleReconnect, cancelOnError: true);
   }
 
   String _normalizeServerUrl(String server) {
@@ -92,19 +99,19 @@ class SocketProvider {
     return '$server/';
   }
 
-  Future<void> _reconnect() async {
-    await Future.delayed(const Duration(seconds: 2));
-    try {
-      _socket.sink.close();
-    } catch (_) {}
-    while (true) {
+  /// The next server, after 2, 4, 8, 16 and 32 seconds, then once a minute: offline, the app no longer tries every
+  /// 2 seconds for as long as it runs.
+  void _scheduleReconnect() {
+    if (_disposed || (_retry?.isActive ?? false)) return;
+    final int seconds = min(60, 2 << min(_failures, 5));
+    _failures++;
+    _serverIndex++;
+    _retry = Timer(Duration(seconds: seconds), () {
       try {
-        _initializeSocket();
-        break;
-      } catch (_) {
-        await Future.delayed(const Duration(seconds: 2));
-      }
-    }
+        _socket.sink.close();
+      } catch (_) {}
+      if (!_disposed) _initializeSocket();
+    });
   }
 
   void sendDataToSocket(String jsonString) {
@@ -112,6 +119,11 @@ class SocketProvider {
   }
 
   void dispose() {
+    _disposed = true;
+    _retry?.cancel();
+    try {
+      _socket.sink.close();
+    } catch (_) {}
     _controller.close();
   }
 }
