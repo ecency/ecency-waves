@@ -1,3 +1,4 @@
+import 'package:waves/features/threads/presentation/thread_feed/widgets/post_counts.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
@@ -94,8 +95,8 @@ class InteractionTile extends StatelessWidget {
     rowChildren.add(
       IconWithText(
         onTap: () {
-          Share.share(
-              'https://ecency.com/${item.category}/@${item.author}/${item.permlink}');
+          Share.share(PostCounts.link(
+              category: item.category, author: item.author, permlink: item.permlink));
         },
         borderRadius: borderRadius,
         icon: Icons.share,

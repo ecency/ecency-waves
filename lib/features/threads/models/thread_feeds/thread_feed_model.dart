@@ -32,6 +32,8 @@ class ThreadFeedModel extends Equatable {
   final int? bodyLength;
   final int? authorReputation;
   final List<ActiveVoteModel>? activeVotes;
+  /// Votes up minus votes down, when the voters themselves are not given (the Waves feeds).
+  final int? netVotes;
   final String? parentAuthor;
   final String? parentPermlink;
   final String? url;
@@ -66,6 +68,7 @@ class ThreadFeedModel extends Equatable {
     this.bodyLength,
     this.authorReputation,
     this.activeVotes,
+    this.netVotes,
     this.parentAuthor,
     this.parentPermlink,
     this.url,
@@ -99,6 +102,7 @@ class ThreadFeedModel extends Equatable {
           int? bodyLength,
           int? authorReputation,
           List<ActiveVoteModel>? activeVotes,
+          int? netVotes,
           String? parentAuthor,
           String? parentPermlink,
           String? url,
@@ -131,6 +135,7 @@ class ThreadFeedModel extends Equatable {
         bodyLength: bodyLength ?? this.bodyLength,
         authorReputation: authorReputation ?? this.authorReputation,
         activeVotes: activeVotes ?? this.activeVotes,
+        netVotes: netVotes ?? this.netVotes,
         parentAuthor: parentAuthor ?? this.parentAuthor,
         parentPermlink: parentPermlink ?? this.parentPermlink,
         url: url ?? this.url,
@@ -175,6 +180,7 @@ class ThreadFeedModel extends Equatable {
             ? List<ActiveVoteModel>.from((json["active_votes"] as List)
                 .map((x) => ActiveVoteModel.fromJson(x)))
             : [],
+        netVotes: json["net_votes"] is int ? json["net_votes"] as int : null,
         parentAuthor: json["parent_author"],
         parentPermlink: json["parent_permlink"],
         url: json["url"],

@@ -1,3 +1,4 @@
+import 'package:waves/features/threads/presentation/thread_feed/widgets/post_counts.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:waves/core/common/extensions/ui.dart';
@@ -55,7 +56,7 @@ class _VoteIconButtonState extends State<VoteIconButton> {
     final iconColor =
         isVoted ? theme.primaryColor : widget.iconColor ?? theme.primaryColorDark.withOpacity(0.9);
     final textWidget = Text(
-      "${items.length}",
+      "${PostCounts.votes(knownVoters: widget.item.activeVotes?.length ?? 0, netVotes: widget.item.netVotes, shown: items.length)}",
       style: widget.textStyle ??
           theme.textTheme.labelLarge!
               .copyWith(color: iconColor),
