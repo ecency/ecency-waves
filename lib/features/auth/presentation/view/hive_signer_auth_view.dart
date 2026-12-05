@@ -24,6 +24,9 @@ class _HiveSignerAuthViewState extends State<HiveSignerAuthView> {
   final SignInLinks _signIn = getIt<SignInLinks>();
 
   StreamSubscription<SignInOutcome>? _outcomes;
+
+  /// The request this screen sent: it closes only on that one's answer.
+  String? _requestId;
   bool _hasAttemptedLaunch = false;
   bool _isLaunching = false;
   bool _launchFailed = false;
@@ -47,12 +50,12 @@ class _HiveSignerAuthViewState extends State<HiveSignerAuthView> {
 
   /// The toast comes from SignInNotices; this screen closes on the answer to its own request.
   Future<void> _onOutcome(SignInOutcome outcome) async {
-    final SignInSource? source = outcome is SignInSucceeded
-        ? outcome.source
+    final String? requestId = outcome is SignInSucceeded
+        ? outcome.requestId
         : outcome is SignInFailed
-            ? outcome.source
+            ? outcome.requestId
             : null;
-    if (source != SignInSource.hiveSigner) return;
+    if (_requestId == null || requestId != _requestId) return;
     await closeInAppWebView();
     if (!mounted) return;
     final NavigatorState navigator = Navigator.of(context);
@@ -81,8 +84,15 @@ class _HiveSignerAuthViewState extends State<HiveSignerAuthView> {
 
     await closeInAppWebView();
 
-    final Uri authorize = await _signIn.flow.start(SignInSource.hiveSigner);
-    final bool launched = await Act.launchThisUrl(authorize.toString());
+    bool launched = false;
+    try {
+      final Uri authorize = await _signIn.flow.start(SignInSource.hiveSigner);
+      _requestId = WavesSignIn.requestIdOf(authorize);
+      launched = await Act.launchThisUrl(authorize.toString());
+    } catch (_) {
+      // the request could not be kept (secure storage): nothing is opened, the button is back for a retry
+      launched = false;
+    }
 
     if (!mounted) {
       return;

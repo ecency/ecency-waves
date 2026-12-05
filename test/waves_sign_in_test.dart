@@ -401,6 +401,65 @@ void main() {
     });
   });
 
+  group('requests and answers that overlap', () {
+    test('a stalled token exchange fails as network after a deadline, so later answers are not blocked', () async {
+      final PendingSignIn p = await () async {
+        await flow().start(SignInSource.ecency);
+        return store.value!;
+      }();
+      final WavesSignIn stalled = WavesSignIn(
+        store: store,
+        client: MockClient((_) => Completer<http.Response>().future),
+        now: () => now,
+        exchangeDeadline: const Duration(milliseconds: 50),
+      );
+      final SignInOutcome outcome = await stalled.handle(Uri.https('ecency.com', '/waves-signin', {
+        'status': 'success',
+        'code': codeFor(PkcePair.challengeOf(p.verifier)),
+        'request_id': p.id,
+      }));
+      expect((outcome as SignInFailed).reason, SignInFailure.network);
+    });
+
+    test('a new request started while an older answer is being checked is not cleared by it', () async {
+      store = SlowStore();
+      final WavesSignIn signIn = flow();
+      await signIn.start(SignInSource.ecency);
+      final PendingSignIn a = store.value!;
+      final Future<SignInOutcome> answerA = signIn.handle(Uri.https('ecency.com', '/waves-signin', {
+        'status': 'error',
+        'error': 'user_cancelled',
+        'request_id': a.id,
+      }));
+      final Future<Uri> startB = signIn.start(SignInSource.hiveSigner);
+      await Future.wait([answerA, startB]);
+      expect(store.value, isNotNull);
+      expect(store.value!.source, SignInSource.hiveSigner, reason: 'B is still waiting for its answer');
+    });
+
+    test('each outcome names its request, so only the screen that sent it closes', () async {
+      await flow().start(SignInSource.ecency);
+      final PendingSignIn p = store.value!;
+      final SignInOutcome ok = await flow().handle(Uri.https('ecency.com', '/waves-signin', {
+        'status': 'success',
+        'code': codeFor(PkcePair.challengeOf(p.verifier)),
+        'request_id': p.id,
+      }));
+      expect((ok as SignInSucceeded).requestId, p.id);
+      await flow().start(SignInSource.ecency);
+      final PendingSignIn q = store.value!;
+      final SignInOutcome no = await flow().handle(
+          Uri.https('ecency.com', '/waves-signin', {'status': 'error', 'error': 'user_cancelled', 'request_id': q.id}));
+      expect((no as SignInFailed).requestId, q.id);
+      expect(WavesSignIn.requestIdOf(await flow().start(SignInSource.hiveSigner)), store.value!.id);
+      expect(WavesSignIn.requestIdOf(await flow().start(SignInSource.ecency)), store.value!.id);
+    });
+  });
+
+  test('a message not translated yet shows in English, never as its key (Crowdin fills the others later)', () {
+    expect(File('lib/main.dart').readAsStringSync(), contains('useFallbackTranslations: true'));
+  });
+
   group('the callback is a verified link on both platforms', () {
     test('Android opens https://ecency.com/waves-signin with autoVerify; the Ecency custom scheme callback is gone', () {
       final String manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();

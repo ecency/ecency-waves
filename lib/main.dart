@@ -62,6 +62,8 @@ void main() async {
       path: 'assets/translations',
       supportedLocales: AppLocales.supportedLocales,
       fallbackLocale: AppLocales.fallbackLocale,
+      // a message Crowdin has not translated yet shows in English, never as its key
+      useFallbackTranslations: true,
       child: const MyApp()))),
   );
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -77,7 +78,8 @@ class SignInSucceeded extends SignInOutcome {
   final String username;
   final String token;
   final SignInSource? source;
-  const SignInSucceeded(this.username, this.token, {this.source});
+  final String? requestId;
+  const SignInSucceeded(this.username, this.token, {this.source, this.requestId});
 }
 
 enum SignInFailure {
@@ -107,7 +109,8 @@ class SignInFailed extends SignInOutcome {
   final SignInFailure reason;
   final String? detail;
   final SignInSource? source;
-  const SignInFailed(this.reason, [this.detail, this.source]);
+  final String? requestId;
+  const SignInFailed(this.reason, [this.detail, this.source, this.requestId]);
 }
 
 /// "Login with Ecency" and "Login with HiveSigner" as one PKCE code flow (ecency-waves#143).
@@ -123,8 +126,23 @@ class WavesSignIn {
   final DateTime Function() _now;
   final Random _random;
 
-  WavesSignIn({required PendingSignInStore store, required http.Client client, DateTime Function()? now, Random? random})
-      : _store = store,
+  /// How long HiveSigner's token endpoint may take: a stalled answer fails as network instead of holding every later
+  /// answer (they are taken one at a time).
+  final Duration _exchangeDeadline;
+
+  /// The waiting request is read, checked and cleared, or written, one at a time: an answer to an old request never
+  /// clears a new one written meanwhile.
+  Future<void> _storeLock = Future<void>.value();
+
+  Future<T> _locked<T>(Future<T> Function() body) {
+    final Future<T> result = _storeLock.then((_) => body());
+    _storeLock = result.then((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  WavesSignIn({required PendingSignInStore store, required http.Client client, DateTime Function()? now, Random? random, Duration exchangeDeadline = const Duration(seconds: 30)})
+      : _exchangeDeadline = exchangeDeadline,
+        _store = store,
         _client = client,
         _now = now ?? DateTime.now,
         _random = random ?? Random.secure();
@@ -136,8 +154,8 @@ class WavesSignIn {
     final String account = (username ?? '').replaceAll('@', '').trim().toLowerCase();
     // the account asked for is kept: only its token is taken (on iOS any app can claim ecency:// and answer with a
     // code it signed for its own account)
-    await _store.write(PendingSignIn(id, pair.verifier, source, _now().toUtc(),
-        username: account.isEmpty ? null : account));
+    await _locked(() => _store.write(PendingSignIn(id, pair.verifier, source, _now().toUtc(),
+        username: account.isEmpty ? null : account)));
     switch (source) {
       case SignInSource.ecency:
         return Uri(scheme: 'ecency', host: 'auth-request', queryParameters: {
@@ -165,53 +183,60 @@ class WavesSignIn {
     final SignInSource? arrivedOn = callbackOf(uri);
     if (arrivedOn == null) return const SignInNotOurs();
     final Map<String, String> q = uri.queryParameters;
-    final PendingSignIn? pending = await _store.read();
     final String? id = q['request_id'] ?? q['state'];
-    // only on the callback the request named
-    if (pending == null || id == null || id != pending.id || arrivedOn != pending.source) return const SignInIgnored();
-    if (_now().toUtc().difference(pending.createdAt) > kPendingSignInLifetime) {
+    final PendingSignIn? pending = await _locked(() async {
+      final PendingSignIn? waiting = await _store.read();
+      // only on the callback the request named
+      if (waiting == null || id == null || id != waiting.id || arrivedOn != waiting.source) return null;
+      // one answer per request: a repeat of this link is ignored from here on
       await _store.clear();
-      return const SignInIgnored();
-    }
-    // one answer per request: a repeat of this link is ignored from here on
-    await _store.clear();
+      return _now().toUtc().difference(waiting.createdAt) > kPendingSignInLifetime ? null : waiting;
+    });
+    if (pending == null) return const SignInIgnored();
 
     final SignInSource source = pending.source;
+    final String requestId = pending.id;
     final String? error = q['error'];
     if (q['status'] == 'error' || error != null) {
-      return SignInFailed(error == 'user_cancelled' ? SignInFailure.cancelled : SignInFailure.ecencyError, error, source);
+      return SignInFailed(error == 'user_cancelled' ? SignInFailure.cancelled : SignInFailure.ecencyError, error, source, requestId);
     }
     final String? code = q['code'];
-    if (code == null || code.isEmpty) return SignInFailed(SignInFailure.ecencyError, 'invalid_answer', source);
+    if (code == null || code.isEmpty) return SignInFailed(SignInFailure.ecencyError, 'invalid_answer', source, requestId);
     // a code made for this request carries its challenge; an Ecency version without this sign-in answers with a
     // sign-in proof instead, which HiveSigner would refuse anyway
     if (_challengeOf(code) != PkcePair.challengeOf(pending.verifier)) {
       return SignInFailed(
           source == SignInSource.ecency && _isProof(code) ? SignInFailure.updateEcency : SignInFailure.exchangeRefused,
           null,
-          source);
+          source,
+          requestId);
     }
 
     final http.Response response;
     try {
-      response = await _client.post(Uri.parse(_tokenEndpoint), body: {'code': code, 'code_verifier': pending.verifier});
+      response = await _client
+          .post(Uri.parse(_tokenEndpoint), body: {'code': code, 'code_verifier': pending.verifier})
+          .timeout(_exchangeDeadline);
     } catch (_) {
-      return SignInFailed(SignInFailure.network, null, source);
+      return SignInFailed(SignInFailure.network, null, source, requestId);
     }
     final Map<String, dynamic>? body = _json(response.body);
     final Object? token = body?['access_token'], username = body?['username'];
     if (response.statusCode != 200 || token is! String || token.isEmpty || username is! String || username.isEmpty) {
       final Object? reason = body?['error'];
-      return SignInFailed(SignInFailure.exchangeRefused, reason is String ? reason : 'http_${response.statusCode}', source);
+      return SignInFailed(SignInFailure.exchangeRefused, reason is String ? reason : 'http_${response.statusCode}', source, requestId);
     }
     final String account = username.toLowerCase();
     final String? answered = q['username']?.toLowerCase();
     final String? asked = pending.username;
     if ((asked != null && asked != account) || (answered != null && answered.isNotEmpty && answered != account)) {
-      return SignInFailed(SignInFailure.accountMismatch, null, source);
+      return SignInFailed(SignInFailure.accountMismatch, null, source, requestId);
     }
-    return SignInSucceeded(account, token, source: source);
+    return SignInSucceeded(account, token, source: source, requestId: requestId);
   }
+
+  /// The id of the request [start] returned: a screen keeps it and acts only on that request's answer.
+  static String? requestIdOf(Uri request) => request.queryParameters['request_id'] ?? request.queryParameters['state'];
 
   /// Which sign-in callback [uri] is: exactly https://ecency.com/waves-signin (Ecency) or waves://hivesigner-auth
   /// (HiveSigner), with any query; null for every other link.

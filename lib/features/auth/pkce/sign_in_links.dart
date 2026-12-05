@@ -51,7 +51,7 @@ class SignInLinks {
     if (outcome is SignInNotOurs || outcome is SignInIgnored) return;
     if (outcome is SignInSucceeded) {
       if (!await _saveLogin(outcome.username, outcome.token)) {
-        _report(SignInFailed(SignInFailure.accountDeleted, null, outcome.source));
+        _report(SignInFailed(SignInFailure.accountDeleted, null, outcome.source, outcome.requestId));
         return;
       }
     }

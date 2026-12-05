@@ -36,6 +36,9 @@ class _EcencyAuthViewState extends State<EcencyAuthView> {
 
   StreamSubscription<SignInOutcome>? _outcomes;
 
+  /// The request this screen sent: it closes only on that one's answer.
+  String? _requestId;
+
   @override
   void initState() {
     super.initState();
@@ -53,7 +56,7 @@ class _EcencyAuthViewState extends State<EcencyAuthView> {
   /// The toast comes from SignInNotices; this screen closes once its own request signed the account in.
   void _onOutcome(SignInOutcome outcome) {
     if (!mounted) return;
-    if (outcome is SignInSucceeded && outcome.source == SignInSource.ecency) {
+    if (outcome is SignInSucceeded && _requestId != null && outcome.requestId == _requestId) {
       final NavigatorState navigator = Navigator.of(context);
       if (navigator.canPop()) navigator.pop();
       if (navigator.canPop()) navigator.pop();
@@ -105,8 +108,15 @@ class _EcencyAuthViewState extends State<EcencyAuthView> {
 
     FocusScope.of(context).unfocus();
     // a PKCE code request (#143): Ecency answers on the verified https callback, never with a key
-    final Uri ecencyUri =
-        await _signIn.flow.start(SignInSource.ecency, username: normalized);
+    final Uri ecencyUri;
+    try {
+      ecencyUri = await _signIn.flow.start(SignInSource.ecency, username: normalized);
+    } catch (_) {
+      // the request could not be kept (secure storage): nothing is sent
+      _showSnackBar(LocaleText.signInFailed);
+      return;
+    }
+    _requestId = WavesSignIn.requestIdOf(ecencyUri);
     await _launchEcencyUri(ecencyUri);
   }
 
