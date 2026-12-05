@@ -2,10 +2,10 @@
 class PostCounts {
   PostCounts._();
 
-  /// [knownVoters]: the post's voters as read from the chain; [shown]: the voter list on screen, which holds the
+  /// [votersKnown]: the post came with its voters (a chain read); [shown]: the voter list on screen, which holds the
   /// votes added here as well. A Waves feed item comes without voters, only `net_votes`: the count starts there.
-  static int votes({required int knownVoters, required int? netVotes, required int shown}) {
-    if (knownVoters > 0 || netVotes == null) return shown;
+  static int votes({required bool votersKnown, required int? netVotes, required int shown}) {
+    if (votersKnown || netVotes == null) return shown;
     return (netVotes < 0 ? 0 : netVotes) + shown;
   }
 

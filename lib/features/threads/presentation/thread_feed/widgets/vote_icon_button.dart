@@ -56,7 +56,7 @@ class _VoteIconButtonState extends State<VoteIconButton> {
     final iconColor =
         isVoted ? theme.primaryColor : widget.iconColor ?? theme.primaryColorDark.withOpacity(0.9);
     final textWidget = Text(
-      "${PostCounts.votes(knownVoters: widget.item.activeVotes?.length ?? 0, netVotes: widget.item.netVotes, shown: items.length)}",
+      "${PostCounts.votes(votersKnown: widget.item.votersKnown, netVotes: widget.item.netVotes, shown: items.length)}",
       style: widget.textStyle ??
           theme.textTheme.labelLarge!
               .copyWith(color: iconColor),
